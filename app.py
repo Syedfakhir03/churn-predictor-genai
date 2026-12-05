@@ -4,19 +4,23 @@ import joblib
 import pandas as pd
 import streamlit as st
 from explain import churn_probability, explain, risk_drivers
-from train import CATEGORICAL, NUMERIC
+from train import DATASETS
 
 st.set_page_config(page_title="Churn Predictor", page_icon="🛒", layout="wide")
 st.title("🛒 Customer Churn Predictor + AI Explanations")
-st.caption("Predicts which online-store customers may stop buying, explains why, and suggests what to do.")
+st.caption("Predicts which online-store customers may stop buying in the next 90 days, explains why, and suggests what to do.")
 
-if not os.path.exists("model.joblib"):
-    st.error("No trained model yet. Run `python train.py` first.")
+name = st.radio("Dataset", list(DATASETS), horizontal=True)
+cfg = DATASETS[name]
+if not os.path.exists(cfg["model"]):
+    steps = "`python data/fetch_uci_customers.py` and then `python train.py --real`" if "real" in name else "`python train.py`"
+    st.warning(f"No trained model for this dataset yet. Run {steps}, then reload.")
     st.stop()
-bundle = joblib.load("model.joblib")
-metrics = json.load(open("metrics.json"))
-df = pd.read_csv("data/customers.csv")
-df["risk"] = bundle["model"].predict_proba(df[NUMERIC + CATEGORICAL])[:, 1]
+features = cfg["numeric"] + cfg["categorical"]
+bundle = joblib.load(cfg["model"])
+metrics = json.load(open(cfg["metrics"]))
+df = pd.read_csv(cfg["csv"], dtype={"customer_id": str})
+df["risk"] = bundle["model"].predict_proba(df[features])[:, 1]
 
 m = metrics["logistic_regression_tuned"]
 c1, c2, c3, c4 = st.columns(4)
@@ -27,16 +31,15 @@ with st.expander("Model comparison"):
 
 st.subheader("Highest-risk customers")
 top = df.sort_values("risk", ascending=False).head(50)
-st.dataframe(top[["customer_id", "risk", "days_since_last_order", "orders_last_6m", "late_deliveries_last_6m",
-                  "support_tickets_last_6m", "city"]].style.format({"risk": "{:.0%}"}), hide_index=True)
+st.dataframe(top[["customer_id", "risk"] + features].style.format({"risk": "{:.0%}"}), hide_index=True)
 
 st.subheader("Explain one customer")
 cid = st.selectbox("Customer", top["customer_id"])
-customer = df.loc[df["customer_id"] == cid, NUMERIC + CATEGORICAL].iloc[0].to_dict()
+customer = df.loc[df["customer_id"] == cid, features].iloc[0].to_dict()
 p = churn_probability(bundle, customer)
 drivers = risk_drivers(bundle, customer)
 left, right = st.columns(2)
 left.write("**Top risk drivers** (from the model's own coefficients)")
 left.table(pd.DataFrame(drivers))
 with right, st.spinner("Writing explanation..."):
-    st.info(explain(customer, p, drivers))
+    st.info(f"**{name}**\n\n" + explain(customer, p, drivers, cfg["store"]))

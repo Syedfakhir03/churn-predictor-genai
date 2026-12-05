@@ -14,6 +14,7 @@ READABLE = {
     "late_deliveries_last_6m": "late deliveries", "support_tickets_last_6m": "support tickets",
     "returns_last_6m": "returns", "tenure_months": "months as a customer", "app_user": "uses the mobile app",
     "used_voucher_pct": "share of orders using a voucher", "avg_order_value_rm": "average order value (RM)",
+    "avg_order_value_gbp": "average order value (GBP)", "distinct_products": "different products bought",
 }
 
 
@@ -27,7 +28,7 @@ def risk_drivers(bundle, customer, top=3):
     drivers = []
     for name, c in sorted(zip(names, contrib), key=lambda x: -x[1]):
         feature = name.split("__", 1)[1]
-        if c <= 0 or feature not in READABLE:  # skip things that lower risk, and city dummies
+        if c <= 0 or feature not in READABLE:  # skip things that lower risk, and city/country dummies
             continue
         drivers.append({"feature": READABLE[feature], "value": customer[feature], "impact": round(float(c), 2)})
     return drivers[:top]
@@ -37,13 +38,13 @@ def churn_probability(bundle, customer):
     return float(bundle["model"].predict_proba(pd.DataFrame([customer]))[0, 1])
 
 
-def explain(customer, probability, drivers):
+def explain(customer, probability, drivers, store="a Malaysian online store"):
     facts = "; ".join(f"{d['feature']} = {d['value']}" for d in drivers) or "no strong warning signs"
     if not os.getenv("GEMINI_API_KEY"):
         return (f"Churn risk {probability:.0%}. Main warning signs: {facts}. "
                 "Suggested action: reach out with a personalised offer and fix any service issues.")
     from google import genai
-    prompt = (f"A customer of a Malaysian online store has a {probability:.0%} predicted chance of not buying again "
+    prompt = (f"A customer of {store} has a {probability:.0%} predicted chance of not buying again "
               f"in the next 90 days. The model's main reasons: {facts}. Their full profile: {customer}.\n"
               "In 3 short sentences for a marketing team: explain why they may leave, in plain English, "
               "then suggest ONE specific retention action. Only use the facts given; don't invent any.")
