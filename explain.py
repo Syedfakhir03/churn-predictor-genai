@@ -40,13 +40,17 @@ def churn_probability(bundle, customer):
 
 def explain(customer, probability, drivers, store="a Malaysian online store"):
     facts = "; ".join(f"{d['feature']} = {d['value']}" for d in drivers) or "no strong warning signs"
-    if not os.getenv("GEMINI_API_KEY"):
-        return (f"Churn risk {probability:.0%}. Main warning signs: {facts}. "
+    template = (f"Churn risk {probability:.0%}. Main warning signs: {facts}. "
                 "Suggested action: reach out with a personalised offer and fix any service issues.")
+    if not os.getenv("GEMINI_API_KEY"):
+        return template
     from google import genai
     prompt = (f"A customer of {store} has a {probability:.0%} predicted chance of not buying again "
               f"in the next 90 days. The model's main reasons: {facts}. Their full profile: {customer}.\n"
               "In 3 short sentences for a marketing team: explain why they may leave, in plain English, "
               "then suggest ONE specific retention action. Only use the facts given; don't invent any.")
-    reply = genai.Client().models.generate_content(model=os.getenv("GEMINI_MODEL", "gemini-3.6-flash"), contents=prompt)
-    return reply.text
+    try:
+        client = genai.Client()  # keep a reference: a temporary client can be closed before the request finishes
+        return client.models.generate_content(model=os.getenv("GEMINI_MODEL", "gemini-3.6-flash"), contents=prompt).text
+    except Exception as e:  # never crash the dashboard because the AI call failed
+        return template + f"\n\n_(AI explanation unavailable, showing the template instead: {type(e).__name__}: {e})_"
