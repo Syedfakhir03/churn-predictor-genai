@@ -48,5 +48,5 @@ def explain(customer, probability, drivers, store="a Malaysian online store"):
               f"in the next 90 days. The model's main reasons: {facts}. Their full profile: {customer}.\n"
               "In 3 short sentences for a marketing team: explain why they may leave, in plain English, "
               "then suggest ONE specific retention action. Only use the facts given; don't invent any.")
-    reply = genai.Client().models.generate_content(model=os.getenv("GEMINI_MODEL", "gemini-flash-latest"), contents=prompt)
+    reply = genai.Client().models.generate_content(model=os.getenv("GEMINI_MODEL", "gemini-3.6-flash"), contents=prompt)
     return reply.text
