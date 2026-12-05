@@ -81,11 +81,27 @@ with tab_customer:
             st.info(f"**{name}**\n\n" + explain(customer, p, drivers, cfg["store"]))
 
 with tab_model:
-    rows = {k.replace("_", " "): v for k, v in metrics.items() if isinstance(v, dict)}
-    table = pd.DataFrame(rows).T.reset_index(names="model")
-    st.dataframe(table, hide_index=True, width="stretch")
-    st.altair_chart(alt.Chart(table.melt("model", ["f1", "precision", "recall", "roc_auc"])).mark_bar().encode(
-        x=alt.X("model:N", title=None, axis=alt.Axis(labelAngle=0, labelLimit=220)), y=alt.Y("value:Q", scale=alt.Scale(domain=[0, 1]), title=None),
-        color="model:N", column=alt.Column("variable:N", title=None),
-        tooltip=["model", "variable", alt.Tooltip("value:Q", format=".3f")]), width="content")
-    st.caption(f"Test set: {metrics['test_rows']:,} customers, churn rate {metrics['churn_rate']:.0%}.")
+    labels = {"logistic_regression_default_0.5": "Logistic regression (0.5 cut-off)",
+              "logistic_regression_tuned": "Logistic regression, tuned (used)",
+              "gradient_boosting_tuned": "Gradient boosting, tuned"}
+    table = pd.DataFrame({labels[k]: v for k, v in metrics.items() if k in labels}).T.reset_index(names="model")
+    st.markdown("**All three models score within a few points of each other.** The app uses the tuned logistic regression "
+                "(pink), because it explains each prediction with its own coefficients.")
+    long = table.melt("model", ["f1", "precision", "recall", "roc_auc"], var_name="metric")
+    long["metric"] = long["metric"].map({"f1": "F1", "precision": "Precision", "recall": "Recall", "roc_auc": "ROC AUC"})
+    y = alt.Y("metric:N", title=None, sort=["F1", "Precision", "Recall", "ROC AUC"], axis=alt.Axis(labelFontSize=13))
+    bars = alt.Chart(long).encode(
+        y=y, yOffset=alt.YOffset("model:N", sort=list(labels.values())),
+        x=alt.X("value:Q", scale=alt.Scale(domain=[0, 1.08], nice=False), title=None,
+              axis=alt.Axis(values=[0, 0.25, 0.5, 0.75, 1], format=".2f")),
+        color=alt.Color("model:N", sort=list(labels.values()), title=None,
+                        scale=alt.Scale(range=["#5b6b8c", "#ff4b8b", "#4cc9f0"]),
+                        legend=alt.Legend(orient="top", direction="horizontal", labelLimit=300, labelFontSize=12)),
+        tooltip=["model:N", "metric:N", alt.Tooltip("value:Q", format=".3f")])
+    chart = bars.mark_bar(height=14, cornerRadiusEnd=3) + bars.mark_text(align="left", dx=4, fontSize=12).encode(
+        text=alt.Text("value:Q", format=".2f"), color=alt.value("#f5f6fa"))
+    st.altair_chart(chart.properties(height=380), width="stretch")
+    st.dataframe(table.set_index("model"), width="stretch",
+                 column_config={c: st.column_config.NumberColumn(c, format="%.3f") for c in ["f1", "precision", "recall", "roc_auc", "threshold"]})
+    st.caption(f"Test set: {metrics['test_rows']:,} customers, churn rate {metrics['churn_rate']:.0%}. "
+               "Precision: of the flagged customers, how many really left. Recall: of those who left, how many we flagged.")
